@@ -450,7 +450,10 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 	}
 	
 	if (port == _nav_ctrl_port.up) {
-		if (_shift) {
+		if (_browse_lock) {
+			// browse mode: previous page (wraps)
+			setPage(_page-1);
+		} else if (_shift) {
 			// change page: previous
 			setPage(_page-1);
 		} else {
@@ -461,7 +464,10 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 	}
 
 	if (port == _nav_ctrl_port.down) {
-		if (_shift) {
+		if (_browse_lock) {
+			// browse mode: next page (wraps)
+			setPage(_page+1);
+		} else if (_shift) {
 			// change page: next
 			setPage(_page+1);
 		} else {
@@ -472,7 +478,10 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 	}
 
 	if (port == _nav_ctrl_port.left) {
-		if (_shift) {
+		if (_browse_lock) {
+			// browse mode: previous sub-page (wraps)
+			setSubPage(_page_data[_page].sub_page-1);
+		} else if (_shift) {
 			// change subpage: previous
 			setSubPage(_page_data[_page].sub_page-1);
 		} else {
@@ -483,7 +492,10 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 	}
 
 	if (port == _nav_ctrl_port.right) {
-		if (_shift) {
+		if (_browse_lock) {
+			// browse mode: next sub-page (wraps)
+			setSubPage(_page_data[_page].sub_page+1);
+		} else if (_shift) {
 			// change subpage: next
 			setSubPage(_page_data[_page].sub_page+1);
 		} else {
@@ -492,8 +504,7 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 		}
 		return true;
 	}
-
-	if (port == _nav_ctrl_port.decrementer) {
+if (port == _nav_ctrl_port.decrementer) {
 		// track BM-C (decrementer) hold state: while held, secondary controls
 		// (encoder rotation) are rerouted to BM-C hookers (see below).
 		if (value == HIGH) {
@@ -502,6 +513,11 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 		} else if (value == LOW) {
 			_bmc_held = false;
 		}
+		// browse lock: swallow value edits on BM-C / generic buttons.
+		// Transport still works (BM-C long press / hookers read the raw pin
+		// and register their own callbacks above this gate).
+		if (_browse_lock)
+			return true;
 		if (value == HIGH) {
 			selected_component->change(DECREMENT);
 		} else if (value == LOW) {
@@ -511,6 +527,8 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 	}
 
 	if (port == _nav_ctrl_port.incrementer) {
+		if (_browse_lock)
+			return true;
 		if (value == HIGH) {
 			selected_component->change(INCREMENT);
 		} else if (value == LOW) {
@@ -540,13 +558,26 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 		}
 	}
 
-	// page value-edit lock: while enabled, encoder rotation (secondary inc/dec)
-	// edits values only when SHIFT is held. Navigation (d-pad) and buttons
-	// (F1/F2/BM-C tap) stay fully active.
-	if (_page_data[_page].edit_lock && !_shift &&
-		(port == _nav_ctrl_port.decrementer_secondary ||
-		 port == _nav_ctrl_port.incrementer_secondary)) {
-		return true;
+	// global browse lock: encoder rotation (secondary inc/dec) never edits
+	// values - it is rerouted to the volume callbacks (setBrowseEncoderDec/Inc)
+	// instead. Per-page edit_lock still requires SHIFT for value edits.
+	// Navigation (d-pad) and buttons stay fully active in both cases.
+	if (_page_data[_page].edit_lock || _browse_lock) {
+		if (_browse_lock &&
+			(port == _nav_ctrl_port.decrementer_secondary ||
+			 port == _nav_ctrl_port.incrementer_secondary)) {
+			if (port == _nav_ctrl_port.decrementer_secondary) {
+				if (_browse_dec != nullptr) _browse_dec();
+			} else {
+				if (_browse_inc != nullptr) _browse_inc();
+			}
+			return true;
+		}
+		if (!_shift &&
+			(port == _nav_ctrl_port.decrementer_secondary ||
+			 port == _nav_ctrl_port.incrementer_secondary)) {
+			return true;
+		}
 	}
 
 	if (port == _nav_ctrl_port.decrementer_secondary) {
@@ -604,6 +635,16 @@ void Page::setNavComponentCtrl(int8_t shift, int8_t up, int8_t down, int8_t left
 void Page::setEditLock(bool edit_lock)
 {
 	_page_data[_page].edit_lock = edit_lock;
+}
+
+void Page::setBrowseLock(bool browse_lock)
+{
+	_browse_lock = browse_lock;
+}
+
+bool Page::isBrowseLock()
+{
+	return _browse_lock;
 }
 
 void Page::setNavPot(int8_t pot_id)

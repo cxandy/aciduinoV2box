@@ -98,8 +98,11 @@ struct TopBar : PageComponent {
         }
       }
 
+      // col 16: global BROWSE/EDIT mode indicator (browse = "b", edit = "E")
+      uCtrl.oled->print(uCtrl.page->isBrowseLock() ? "b" : "E", 1, 16);
+
       // col 17: pot scheme (A/B/C) normally; blinks "R" while recording.
-      // col 18: BLE indicator. col 16 stays free.
+      // col 18: BLE indicator.
       if (AcidSequencer.getRecStatus()) {
         uCtrl.oled->print("R", 1, 17, true);
       } else {

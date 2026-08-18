@@ -230,19 +230,6 @@ struct ShuffleSignature : PageComponent {
 
 } shuffleSignatureComponent;
 
-struct MasterVolumeControl : PageComponent {
-
-    void view() {
-      genericOptionView("vol", String((uint8_t)round((_master_volume/255.0f)*100)) + "%", line, col, selected);
-    }
-
-    void change(int16_t data) {
-      if (systTransport(data)) return;
-      _master_volume = parseData(data, 0, 255, _master_volume);
-    }
-
-} masterVolumeControlComponent;
-
 // called each cycle interaction of interface object for GUI refresh
 void system_page_refresh(uint8_t subpage)
 { 
@@ -263,9 +250,6 @@ void system_page_refresh(uint8_t subpage)
     
     // session setup
     uCtrl.page->component(sessionConfigComponent, 6, 1);
-
-    // master output volume
-    uCtrl.page->component(masterVolumeControlComponent, 7, 1);
     
   } else if (subpage == 1) {
 

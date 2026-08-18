@@ -38,12 +38,13 @@ static  uint32_t  last_reset = 0;
 static  float     param[POT_NUM];
 static uint8_t    ctrl_hold_notes;
 uint8_t _pot_scheme = 0; // pot mapping scheme: 0=off, 1=A, 2=B, 3=C
-volatile float _master_gain = 1.0f; // SHIFT+encoder master volume (0..1), read by Core0 mixer
-// SHIFT+encoder (ENCODER_DEC/ENCODER_INC) are shift-hooked: while SHIFT is held
-// the encoder events call these instead of the selected component, so they make
-// a global master volume that works on every page/state.
-void volumeDown() { _master_gain -= 0.02f; if (_master_gain < 0.0f) _master_gain = 0.0f; }
-void volumeUp()   { _master_gain += 0.02f; if (_master_gain > 1.0f) _master_gain = 1.0f; }
+// browse-mode encoder volume (see setBrowseEncoderInc/Dec in 1_uctrl.ino):
+// adjusts _master_volume (0..255) - the SAME value the syst page "vol" slot
+// edits - so browse and syst are ONE volume, max 100%, and it persists with
+// the EEPROM session (4_storage.ino). Read at audio rate by i2s_output().
+const uint8_t VOL_STEP = 3;
+void volumeDown() { if (_master_volume >= VOL_STEP) _master_volume -= VOL_STEP; else _master_volume = 0; }
+void volumeUp()   { if (_master_volume <= 255 - VOL_STEP) _master_volume += VOL_STEP; else _master_volume = 255; }
 
 // Audio buffers of all kinds
 volatile uint8_t current_gen_buf = 0; // set of buffers for generation

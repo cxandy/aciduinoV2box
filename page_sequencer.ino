@@ -8,9 +8,10 @@ void step_sequencer_page_init()
 
 void step_sequencer_page_create()
 {
-  // whole seqr page sits in preview/audition state on entry: encoder rotation
-  // only edits values while SHIFT is held (value-edit lock, see setEditLock).
-  uCtrl.page->setEditLock(true);
+  // The whole UI now boots into global BROWSE mode (see Page::_browse_lock):
+  // d-pad navigates pages/sub-pages, encoder + generic value edits are off.
+  // Enter EDIT with SHIFT long press (see toggleBrowseEdit). The old per-page
+  // setEditLock(true) value lock is gone - BROWSE mode replaces it globally.
   uCtrl.dout->writeAll(LOW); 
 }
 
@@ -420,11 +421,18 @@ struct StepSequencer : PageComponent {
         sendNote(cfg, _track_output_setup[_selected_track].channel, _track_output_setup[_selected_track].port, 0);
       }
     }
+
+    // true while the step editor grid is focused (subpage 0, steps row):
+    // the rows where BM-C+encoder trims octave / voice config
+    bool isStepsRowActive() {
+      return uCtrl.page->getSubPage() == 0 && selected_line >= 2;
+    }
     
     void function1() {
-      // SHIFT+F1: octave down (303) / voice config down (808)
-      if (uCtrl.page->isShiftPressed() && selected_line >= 2) {
-        octaveStep(-1);
+      // SHIFT+F1: previous track (SHIFT+F1/F2 = track switch; octave / voice
+      // config moved to BM-C held + encoder, see bmcEncoderPrevTrack)
+      if (uCtrl.page->isShiftPressed()) {
+        previousTrack();
       } else if (selected_line == 1) {
         // clear track
         AcidSequencer.clearTrack(_selected_track);
@@ -441,9 +449,10 @@ struct StepSequencer : PageComponent {
     }
 
     void function2() {
-      // SHIFT+F2: octave up (303) / voice config up (808)
-      if (uCtrl.page->isShiftPressed() && selected_line >= 2) {
-        octaveStep(1);
+      // SHIFT+F2: next track (SHIFT+F1/F2 = track switch; octave / voice
+      // config moved to BM-C held + encoder, see bmcEncoderNextTrack)
+      if (uCtrl.page->isShiftPressed()) {
+        nextTrack();
       } else if (selected_line == 1) {
         // mute track(voice for 808)
         if (AcidSequencer.is303(_selected_track)) {
@@ -493,6 +502,18 @@ static bool _seqr_grid_defaulted = false;
 void backToEditor()
 {
   uCtrl.page->setSubPage(0);
+}
+
+// BM-C held + encoder rotation on the seqr steps row (EDIT mode, swapped with
+// SHIFT+F1/F2): trims the octave (303) / voice config (808). Returns true when
+// the grid consumed the gesture so bmcEncoderPrevTrack/NextTrack fall back to
+// track switch otherwise (browse mode, locator row, rec subpage, other pages).
+bool seqrEncoderTrim(int8_t dir)
+{
+  if (uCtrl.page->isBrowseLock()) return false;
+  if (!stepSequencerComponent.isStepsRowActive()) return false;
+  stepSequencerComponent.octaveStep(dir);
+  return true;
 }
 
 // zoom toggle: switches the step grid between compact (16) and full (64) view.

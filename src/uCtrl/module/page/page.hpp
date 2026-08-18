@@ -291,6 +291,16 @@ class Page
         // page value-edit lock: while enabled on a page, encoder rotation only
         // edits values when SHIFT is held (see PAGE_DATA::edit_lock).
         void setEditLock(bool edit_lock);
+        // global browse lock: when true the whole UI is in "browse" mode -
+        // the d-pad switches pages (UP/DOWN) and sub-pages (LEFT/RIGHT) and
+        // value editing (encoder rotation + generic inc/dec) is disabled.
+        // Enter EDIT with setBrowseLock(false). See Page::processComponentEvent.
+        void setBrowseLock(bool browse_lock);
+        bool isBrowseLock();
+        // browse mode: reroute encoder rotation (secondary inc/dec) to these
+        // callbacks instead of value editing (e.g. master volume).
+        void setBrowseEncoderDec(void (*callback)()) { _browse_dec = callback; }
+        void setBrowseEncoderInc(void (*callback)()) { _browse_inc = callback; }
         //void setShiftFunctionHook(const char * f1_string, const char * f2_string, void (*f1_callback)(), void (*f2_callback)());
         //void clearShiftFunctionHook();
         void setShiftCtrlAction(int8_t control_id, void (*callback)());
@@ -328,6 +338,11 @@ class Page
         int8_t _selector_line = 0;
         int8_t _selector_grid = 0;
         uint8_t _shift = 0;
+        // global browse lock (boot default), see setBrowseLock()
+        bool _browse_lock = true;
+        // browse-mode encoder rotation -> volume callbacks (see above)
+        void (*_browse_dec)() = nullptr;
+        void (*_browse_inc)() = nullptr;
         // BM-C (decrementer) held state + press time. The rotary encoder is
         // mechanically coupled to the push button, so pressing it nudges the
         // shaft and emits ~1 spurious detent - the gate window after the press

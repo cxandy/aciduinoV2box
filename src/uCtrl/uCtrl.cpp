@@ -550,6 +550,9 @@ void uCtrlClass::run()
     	processDisplay();
 #endif // defined(USE_DEVICE)
 #endif // defined(USE_EXT_RAM)
+		// browse mode: static menu items, no blinking selection cursor
+		if (page != nullptr)
+			oled->setBlinkEnabled(!page->isBrowseLock());
 #if defined(USE_OLED_U8G2)
 		oled->refreshDisplay();
 #endif // defined(USE_OLED_U8G2)

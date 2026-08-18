@@ -67,6 +67,7 @@ uint8_t _selected_track = 0;
 unsigned long _rec_press_ms = 0;
 bool _rec_waiting_release = false;
 bool _rec_long_fired = false;
+bool _rec_wheeled = false;         // BM-C was held + encoder rotated this press (track switch)
 const unsigned long REC_LONG_MS = 500;
 
 void setup() {

@@ -131,10 +131,10 @@ void recToggle()
   AcidSequencer.setRecStatus(!AcidSequencer.getRecStatus());
 }
 
-// polled from loop(): BM-C (encoder push = GENERIC_BUTTON_1) long press.
-// On the sequencer page it toggles REC (the intended "tap to record" short
-// press keeps the normal component tap). On every other page it plays/pauses
-// (global transport). Short press always keeps the component decrementer tap.
+// polled from loop(): BM-C (encoder push = GENERIC_BUTTON_1).
+// BROWSE mode: BM-C short tap = play/stop on every page (transport).
+// EDIT mode: BM-C long press toggles REC on seqr, play/stop elsewhere; the
+// short tap keeps the component's normal decrementer edit.
 void handleRecPress()
 {
   int8_t rec_port = uCtrl.page->_nav_ctrl_port.decrementer;
@@ -146,14 +146,15 @@ void handleRecPress()
     _rec_press_ms = millis();
     _rec_waiting_release = true;
     _rec_long_fired = false;
+    _rec_wheeled = false;
   }
 
-  // holding: check long press
+  // holding: check long press (EDIT-mode behaviour)
   if (pressed && _rec_waiting_release && !_rec_long_fired &&
       (millis() - _rec_press_ms) >= REC_LONG_MS) {
     _rec_long_fired = true;
     // SEQr page: BM-C long press = REC toggle
-    if (strcmp(uCtrl.page->getPageName(), "seqr") == 0) {
+    if (!uCtrl.page->isBrowseLock() && strcmp(uCtrl.page->getPageName(), "seqr") == 0) {
       recToggle();
     // syst page: the tempo slot's short press already toggles play (change()),
     // so a long press here must NOT fire playStop again (double toggle).
@@ -163,20 +164,34 @@ void handleRecPress()
     }
   }
 
-  // falling edge: reset
-  if (!pressed && _rec_waiting_release)
+  // falling edge: short tap in BROWSE mode = play/stop (all pages)
+  if (!pressed && _rec_waiting_release) {
+    if (!_rec_long_fired && !_rec_wheeled && uCtrl.page->isBrowseLock()) {
+      playStop();
+    }
     _rec_waiting_release = false;
+  }
 }
 
-// pot scheme (A/B/C) switch on a clean SHIFT short press.
-// SHIFT is a modifier on every page, but a *solo* short press does nothing
-// anywhere - so we stole it: if SHIFT is pressed and released WITHOUT any
-// other nav/function button having been held during the press, cycle scheme.
+// pot scheme (A/B/C) switch on a clean SHIFT short press; global BROWSE/EDIT
+// toggle on a clean SHIFT long press. SHIFT is a modifier on every page, but a
+// *solo* press does nothing anywhere - so we stole it: if SHIFT is pressed and
+// released WITHOUT any other nav/function button having been held during the
+// press, short press cycles the pot scheme, long press toggles BROWSE/EDIT.
 // Tracks reflection of _shift alone (uCtrl eats it) so no side effects remain.
 unsigned long _scheme_press_ms = 0;
 bool _scheme_waiting_release = false;
 bool _scheme_other_pressed = false;
 const unsigned long SCHEME_LONG_MS = 500;
+
+// toggle the global UI mode: BROWSE (default, d-pad = page/sub-page nav, no
+// value edits, pots keep sending CC) <-> EDIT (per-page editing, see
+// Page::setBrowseLock / Page::processComponentEvent)
+void toggleBrowseEdit()
+{
+  uCtrl.page->setBrowseLock(!uCtrl.page->isBrowseLock());
+  Serial.printf("[UI] mode -> %s\r\n", uCtrl.page->isBrowseLock() ? "BROWSE" : "EDIT");
+}
 
 void handlePotSchemePress()
 {
@@ -192,7 +207,7 @@ void handlePotSchemePress()
   }
 
   // while held: if any other control got used, it's a shift-combo (modifier),
-  // so this press is NOT a scheme switch.
+  // so this press is NOT a scheme switch / mode toggle.
   if (pressed && _scheme_waiting_release) {
     int8_t ports[10] = {
       uCtrl.page->_nav_ctrl_port.up,
@@ -213,10 +228,15 @@ void handlePotSchemePress()
     }
   }
 
-  // falling edge: only a clean short solo press cycles the semantics
+  // falling edge: only a clean solo press is a semantics trigger.
+  // short = cycle pot scheme, long = toggle BROWSE/EDIT.
   if (!pressed && _scheme_waiting_release) {
-    if (!_scheme_other_pressed && (millis() - _scheme_press_ms) < SCHEME_LONG_MS) {
-      cyclePotScheme();
+    if (!_scheme_other_pressed) {
+      if ((millis() - _scheme_press_ms) < SCHEME_LONG_MS) {
+        cyclePotScheme();
+      } else {
+        toggleBrowseEdit();
+      }
     }
     _scheme_waiting_release = false;
   }
@@ -240,12 +260,13 @@ void nextTrack()
   }
 }
 
-// BM-C hold + encoder rotation = track switch, wired in 1_uctrl.ino via
-// setBmcCtrlAction(ENCODER_DEC/INC). Restricted to the seqr/gene/midi pages:
-// syst is the transport page (BM-C tap = play/pause, never steal it) and ptrn
-// uses the BM-C tap for pattern/mute cell edits. On the active pages the
-// encoder rotation nudge that rides on the press itself is already swallowed
-// by the page-level gate window (see page.cpp _bmc_gate_ms).
+// BM-C hold + encoder rotation = track switch (or, on the seqr steps row in
+// EDIT, octave / voice config - swapped with SHIFT+F1/F2), wired in
+// 1_uctrl.ino via setBmcCtrlAction(ENCODER_DEC/INC). Restricted to the
+// seqr/gene/midi pages: syst is the transport page (BM-C tap = play/pause,
+// never steal it) and ptrn uses the BM-C tap for pattern/mute cell edits. On
+// the active pages the encoder rotation nudge that rides on the press itself
+// is already swallowed by the page-level gate window (see page.cpp _bmc_gate_ms).
 static bool bmcTrackPageActive()
 {
   const char * page = uCtrl.page->getPageName();
@@ -254,21 +275,33 @@ static bool bmcTrackPageActive()
                   strcmp(page, "midi") == 0);
 }
 
+bool seqrEncoderTrim(int8_t dir); // defined in page_sequencer.ino
+
 bool bmcEncoderPrevTrack()
 {
   if (!bmcTrackPageActive()) return false;
-  previousTrack();
-  // BM-C is also the long-press REC/transport key (500ms). A real track-switch
-  // rotation must not then also fire REC when the user keeps holding, so reset
-  // the long-press window on every consumed detent.
+  // swapped with SHIFT+F1/F2: BM-C held + encoder trims octave / voice config
+  // on the seqr steps row (EDIT); otherwise (browse, locator/rec subpage,
+  // gene/midi) it keeps switching tracks.
+  if (strcmp(uCtrl.page->getPageName(), "seqr") != 0 || !seqrEncoderTrim(-1)) {
+    previousTrack();
+  }
+  // BM-C is also the tap REC/transport key (500ms). A real track/octave nudge
+  // must not then fire REC when the user keeps holding, so reset the long-press
+  // window on every consumed detent. Mark the press as "wheeled" so a quick
+  // tap-release afterwards does not fire the browse play/stop.
   _rec_press_ms = millis();
+  _rec_wheeled = true;
   return true;
 }
 
 bool bmcEncoderNextTrack()
 {
   if (!bmcTrackPageActive()) return false;
-  nextTrack();
+  if (strcmp(uCtrl.page->getPageName(), "seqr") != 0 || !seqrEncoderTrim(1)) {
+    nextTrack();
+  }
   _rec_press_ms = millis();
+  _rec_wheeled = true;
   return true;
 }

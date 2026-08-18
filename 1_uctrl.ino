@@ -389,6 +389,11 @@ void uCtrlSetup() {
   uCtrl.page->setBmcCtrlAction(ENCODER_INC, bmcEncoderNextTrack);
   uCtrl.page->setBmcGateMs(180);
 
+  // browse mode: encoder rotation = master volume (never value edits),
+  // BM-C tap = play/stop (see handleRecPress in 5_sequencer.ino)
+  uCtrl.page->setBrowseEncoderDec(volumeDown);
+  uCtrl.page->setBrowseEncoderInc(volumeUp);
+
   // transport play/stop and shifted rec on/off
 #if defined(USE_TRANSPORT_BUTTON)
   uCtrl.page->setCtrlAction(TRANSPORT_BUTTON_1, playStop);

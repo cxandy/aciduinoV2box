@@ -235,7 +235,7 @@ void Oled::setTimer(uint32_t time) {
 
 bool Oled::blink()
 {
-	return _blink;
+	return _blink_enabled && _blink;
 }
 
 #ifndef USE_OLED_U8G2

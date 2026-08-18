@@ -66,9 +66,13 @@ class Oled
         void powerSave(bool state);
         void mergeBitmap(uint8_t * bitmap8_a, uint8_t * bitmap8_b, bool do_blink = false);
         void setTimer(uint32_t time);
+        // disable the blink phase while it is false, e.g. in browse mode the
+        // selected item is drawn statically instead of blinking
+        void setBlinkEnabled(bool enabled) { _blink_enabled = enabled; }
 	bool blink();
 	bool _blink = false;
 	uint32_t _blink_timer = 0;
+	bool _blink_enabled = true;
 
 #ifdef USE_OLED_U8G2
         U8G2 * display;
