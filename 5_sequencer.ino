@@ -1,0 +1,274 @@
+void initSequencer()
+{
+  // init default track output data
+  // internal AcidBox engine mapping:
+  //   303 tracks alternate Synth1 (ch1) / Synth2 (ch2), 808 track -> Drums (ch10)
+  for(uint8_t track=0; track < TRACK_NUMBER_303+TRACK_NUMBER_808; track++) {
+    _track_output_setup[track].output = MIDI_OUTPUT;
+    if (track < TRACK_NUMBER_303) {
+      _track_output_setup[track].channel = (track % 2 == 0) ? SYNTH1_MIDI_CHAN : SYNTH2_MIDI_CHAN;
+    } else {
+      _track_output_setup[track].channel = DRUM_MIDI_CHAN;
+    }
+    _track_output_setup[track].port = 0;
+  }
+  
+  // the acid sequencer main output callback
+  AcidSequencer.setOutputCallback(sequencerOutHandler);
+
+  // we're going to init epprom in two cases:
+  // if track layout changes || if no aciduino data present at epprom
+  // so if you want to keep your pattenrs and change layout consider backup pattenrs into another sequencer
+  // because they will be wipeout for the new memory layout to take place
+  if (checkEppromDataLayoutChange()) {
+    Serial.println("[initSeq] epprom layout changed -> eppromInit()");
+    eppromInit();
+  } else {
+    Serial.println("[initSeq] epprom magic OK, no rebuild");
+  }
+
+  // load shuffle form memory pattern?
+  int8_t init_template[2] = {0,0};
+  uClock.setShuffleTemplate(init_template, 2);
+
+  // load epprom saved session
+  loadSession();
+  // load first pattern
+  loadPattern(0);
+  // DIAGNOSTIC: unconditionally regenerate the single-track test pattern on
+  // every boot (override whatever is stored) until the nasty sound is isolated.
+  generateDefaultPattern();
+  savePattern(0);
+}
+
+// returns true if the given pattern has no note/roll/step set on any track
+bool patternIsEmpty(uint8_t pattern)
+{
+  uint8_t track_number = TRACK_NUMBER_303 + TRACK_NUMBER_808;
+  for (uint8_t track=0; track < track_number; track++) {
+    uint16_t length = AcidSequencer.getTrackLength(track);
+    for (uint16_t step=0; step < length; step++) {
+      if (AcidSequencer.stepOn(track, step) || AcidSequencer.rollOn(track, step))
+        return false;
+    }
+  }
+  return true;
+}
+
+// fill pattern with a randomized default acid groove
+void generateDefaultPattern()
+{
+#ifdef JUKEBOX
+  // import the currently playing JUKEBOX melody into pattern 0
+  acidJukeboxImportToPattern();
+#else
+  // DIAGNOSTIC: single minimal 303 track only, nothing else.
+  // isolate whether the "nasty" sound comes from one 303 voice itself
+  // (engine/voice issue) or from stacking/density.
+  AcidSequencer.clearTrack(0);
+  AcidSequencer.clearTrack(1);
+  AcidSequencer.clearTrack(2);
+  AcidSequencer.clearTrack(3);
+  AcidSequencer.clearTrack(TRACK_NUMBER_303, 0);
+  AcidSequencer.setTrackVoice(TRACK_NUMBER_303, 0);
+  AcidSequencer.acidRandomize(0, 30, 40, 30, 10, 3, 24, 12);   // sparse low 303, Synth1
+#endif
+}
+
+// used by AcidSequencer object as callback to spill data out
+void sequencerOutHandler(uint8_t msg_type, uint8_t note, uint8_t velocity, uint8_t track)
+{
+  switch(_track_output_setup[track].output) {
+    case MIDI_OUTPUT:
+      midiSequencerOutHandler(msg_type, note, velocity, _track_output_setup[track].channel, _track_output_setup[track].port);
+      break;
+    case CV_OUTPUT:
+      // soon boy...
+      break;
+    case GATE_OUTPUT:
+      // soooooooon...
+      break;
+  }
+}
+
+
+void playStop()
+{
+  // toggle engine: the master clock (uClock) runs continuously and
+  // onStepCallback routes to Aciduino sequencer (_playing=true) or JUKEBOX
+  // (_playing=false). Send MIDI start/stop out for external sync.
+  _playing = !_playing;
+  if (_playing) {
+    sendMidiStart();
+  } else {
+    sendMidiStop();
+    // clear all tracks stack note(all floating notes off!)
+    AcidSequencer.clearStackNote();
+  }
+}
+
+// TRUE play/pause: toggle full silence (_jukebox_mute) so the audio chain
+// actually goes quiet. playStop() only swaps between the Aciduino sequencer
+// and the JUKEBOX auto-tune, which never sounds paused.
+void playPause()
+{
+  _jukebox_mute = !_jukebox_mute;
+  if (_jukebox_mute) {
+    sendMidiStop();
+    AcidSequencer.clearStackNote();
+  } else {
+    sendMidiStart();
+  }
+}
+
+//
+// Transport + REC are resolved on BM-C long press (see handleRecPress).
+// playStop() is the shared toggle; JUKEBOX import lives in acidJukeboxImportToPattern().
+//
+
+void recToggle()
+{
+  AcidSequencer.setRecStatus(!AcidSequencer.getRecStatus());
+}
+
+// polled from loop(): BM-C (encoder push = GENERIC_BUTTON_1) long press.
+// On the sequencer page it toggles REC (the intended "tap to record" short
+// press keeps the normal component tap). On every other page it plays/pauses
+// (global transport). Short press always keeps the component decrementer tap.
+void handleRecPress()
+{
+  int8_t rec_port = uCtrl.page->_nav_ctrl_port.decrementer;
+  if (rec_port < 0) { _rec_waiting_release = false; return; }
+  bool pressed = uCtrl.din->getDataRaw(rec_port) == 1;
+
+  // rising edge: timestamp the press
+  if (pressed && !_rec_waiting_release) {
+    _rec_press_ms = millis();
+    _rec_waiting_release = true;
+    _rec_long_fired = false;
+  }
+
+  // holding: check long press
+  if (pressed && _rec_waiting_release && !_rec_long_fired &&
+      (millis() - _rec_press_ms) >= REC_LONG_MS) {
+    _rec_long_fired = true;
+    // SEQr page: BM-C long press = REC toggle
+    if (strcmp(uCtrl.page->getPageName(), "seqr") == 0) {
+      recToggle();
+    // syst page: the tempo slot's short press already toggles play (change()),
+    // so a long press here must NOT fire playStop again (double toggle).
+    // gene/ptrn/midi pages: BM-C long press = play/stop (sequencer/jukebox).
+    } else if (strcmp(uCtrl.page->getPageName(), "syst") != 0) {
+      playStop();
+    }
+  }
+
+  // falling edge: reset
+  if (!pressed && _rec_waiting_release)
+    _rec_waiting_release = false;
+}
+
+// pot scheme (A/B/C) switch on a clean SHIFT short press.
+// SHIFT is a modifier on every page, but a *solo* short press does nothing
+// anywhere - so we stole it: if SHIFT is pressed and released WITHOUT any
+// other nav/function button having been held during the press, cycle scheme.
+// Tracks reflection of _shift alone (uCtrl eats it) so no side effects remain.
+unsigned long _scheme_press_ms = 0;
+bool _scheme_waiting_release = false;
+bool _scheme_other_pressed = false;
+const unsigned long SCHEME_LONG_MS = 500;
+
+void handlePotSchemePress()
+{
+  int8_t scheme_port = uCtrl.page->_nav_ctrl_port.shift;
+  if (scheme_port < 0) { _scheme_waiting_release = false; return; }
+  bool pressed = uCtrl.din->getDataRaw(scheme_port) == 1;
+
+  // rising edge: init the press window
+  if (pressed && !_scheme_waiting_release) {
+    _scheme_press_ms = millis();
+    _scheme_waiting_release = true;
+    _scheme_other_pressed = false;
+  }
+
+  // while held: if any other control got used, it's a shift-combo (modifier),
+  // so this press is NOT a scheme switch.
+  if (pressed && _scheme_waiting_release) {
+    int8_t ports[10] = {
+      uCtrl.page->_nav_ctrl_port.up,
+      uCtrl.page->_nav_ctrl_port.down,
+      uCtrl.page->_nav_ctrl_port.left,
+      uCtrl.page->_nav_ctrl_port.right,
+      uCtrl.page->_nav_ctrl_port.function1,
+      uCtrl.page->_nav_ctrl_port.function2,
+      uCtrl.page->_nav_ctrl_port.decrementer,
+      uCtrl.page->_nav_ctrl_port.incrementer,
+      uCtrl.page->_nav_ctrl_port.decrementer_secondary,
+      uCtrl.page->_nav_ctrl_port.incrementer_secondary
+    };
+    for (int i = 0; i < 10; i++) {
+      if (ports[i] >= 0 && uCtrl.din->getDataRaw(ports[i]) == 1) {
+        _scheme_other_pressed = true;
+      }
+    }
+  }
+
+  // falling edge: only a clean short solo press cycles the semantics
+  if (!pressed && _scheme_waiting_release) {
+    if (!_scheme_other_pressed && (millis() - _scheme_press_ms) < SCHEME_LONG_MS) {
+      cyclePotScheme();
+    }
+    _scheme_waiting_release = false;
+  }
+}
+
+void previousTrack()
+{
+  if (_selected_track == 0) {
+    _selected_track = AcidSequencer.getTrackNumber() - 1;
+  } else {
+    --_selected_track;
+  }
+}
+
+void nextTrack()
+{
+  if (_selected_track == AcidSequencer.getTrackNumber() - 1) {
+    _selected_track = 0;
+  } else {
+    ++_selected_track;
+  }
+}
+
+// BM-C hold + encoder rotation = track switch, wired in 1_uctrl.ino via
+// setBmcCtrlAction(ENCODER_DEC/INC). Restricted to the seqr/gene/midi pages:
+// syst is the transport page (BM-C tap = play/pause, never steal it) and ptrn
+// uses the BM-C tap for pattern/mute cell edits. On the active pages the
+// encoder rotation nudge that rides on the press itself is already swallowed
+// by the page-level gate window (see page.cpp _bmc_gate_ms).
+static bool bmcTrackPageActive()
+{
+  const char * page = uCtrl.page->getPageName();
+  return page && (strcmp(page, "seqr") == 0 ||
+                  strcmp(page, "gene") == 0 ||
+                  strcmp(page, "midi") == 0);
+}
+
+bool bmcEncoderPrevTrack()
+{
+  if (!bmcTrackPageActive()) return false;
+  previousTrack();
+  // BM-C is also the long-press REC/transport key (500ms). A real track-switch
+  // rotation must not then also fire REC when the user keeps holding, so reset
+  // the long-press window on every consumed detent.
+  _rec_press_ms = millis();
+  return true;
+}
+
+bool bmcEncoderNextTrack()
+{
+  if (!bmcTrackPageActive()) return false;
+  nextTrack();
+  _rec_press_ms = millis();
+  return true;
+}
