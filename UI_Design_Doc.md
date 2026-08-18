@@ -961,3 +961,45 @@ Shift 是最重要的模式转换键，建议明确用于：
 | P2 | 可选扩旋钮 | 1× CD4051 + 1 个 ADC1 引脚即可升级 8 路（`USE_POT_8`） |
 | P3 | 用起闲置件 | GPIO38 接 REC/停止键；43/44 预留扩展串口/LED |
 | P4 | 文档同步 | 本表随代码改动同步维护 |
+
+---
+
+## 24. 构建与烧写（正确配置，2026-08-18 验证）
+
+> ⚠️ **必读**：直接裸 FQBN `esp32:esp32:esp32s3` 会落到"默认选项"上——
+> **Flash 4MB + PSRAM Disabled**，而本固件强依赖 **OPI PSRAM**（3MB 采样缓存 +
+> Reverb 延迟线，见 `config.h` 与 `acidbox_engine.ino:184`）。用默认选项烧写会启动即崩、OLED 黑屏。
+> 正确做法是把 board 选项显式带上（下面一整套命令直接复制即可）。
+
+### 24.1 命令（PowerShell）
+
+```powershell
+# 本机 arduino-cli 路径（Arduino IDE 2.x 自带）
+$ACLI = "D:\arduino ide\resources\app\lib\backend\resources\arduino-cli.exe"
+
+# 正确的 board 选项（已验证）：
+#   FlashSize=8M  + PartitionScheme=default_8MB（app0=3MB，与老固件分区表一致）
+#   PSRAM=opi（OPI PSRAM，引擎必需；板子 N16R8 逻辑同上）
+$FQBN = "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,PSRAM=opi"
+
+# 编译
+& $ACLI compile --fqbn $FQBN <sketch目录>
+
+# 查看板子串口
+& $ACLI board list
+
+# 烧写（-p 换成实际端口，如 COM8）
+& $ACLI upload -p COM8 --fqbn $FQBN <sketch目录>
+```
+
+本机已验证的烧写：`COM8` + 上面 `$FQBN`，PROGRAM 校验通过、OLED 正常显示。
+
+### 24.2 各选项对照（来自 `arduino-cli board details -b esp32:esp32:esp32s3`）
+
+| 选项 | 本机必须用 | 错误后果 |
+|---|---|---|
+| `FlashSize` | `8M`（8MB/16MB 板均可，分区表在 8MB 内） | 太大会写进分区之外 |
+| `PartitionScheme` | `default_8MB`（app0=3MB） | 默认 4MB 方案 app0 仅 1.2MB，勉强/装不下 |
+| `PSRAM` | `opi` | **关键**：默认 `disabled` → 引擎 3MB PSRAM 分配失败 → 启动即崩、黑屏 |
+| `USBMode` | 默认 `hwcdc` | 若用原生 USB-CDC 模式需另外核对 CDCOnBoot |
+| `CDCOnBoot` | 默认 `Disabled` | 开后可经 USB-CDC 看 `Serial` 日志（应用日志走 UART0/COM8） |
