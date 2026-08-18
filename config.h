@@ -38,12 +38,12 @@
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 #define I2S_BCLK_PIN    5       // I2S BIT CLOCK pin (BCL BCK CLK)
 #define I2S_WCLK_PIN    7       // I2S WORD CLOCK pin (WCK WCL LCK)
-#define I2S_DOUT_PIN    6       // to I2S DATA IN pin (DIN D DAT)
+#define I2S_DOUT_PIN    6       // to I2S DATA OUT pin (DOUT DAT)
 const uint8_t POT_PINS[POT_NUM] = {8, 9, 10};  // R-1=IO8, R-2=IO9, R-3=IO10 (ADC1)
 #elif defined(CONFIG_IDF_TARGET_ESP32)
 #define I2S_BCLK_PIN    5       // I2S BIT CLOCK pin (BCL BCK CLK)
 #define I2S_WCLK_PIN    19      // I2S WORD CLOCK pin (WCK WCL LCK)
-#define I2S_DOUT_PIN    18      // to I2S DATA IN pin (DIN D DAT)
+#define I2S_DOUT_PIN    18      // to I2S DATA OUT pin (DOUT DAT)
 const uint8_t POT_PINS[POT_NUM] = {34, 35, 36};
 #endif
 
@@ -57,9 +57,9 @@ float bpm = 130.0f;
 #define SAMPLE_RATE     22050   // price for increasing this value having NO_PSRAM is less delay time, you won't hear the difference at 8bit/sample
 #else
 #ifdef NO_PSRAM
-#define SAMPLE_RATE     22050   // NO_PSRAM: single-core synth (2x303+808+mixer) must fit each DMA buffer (~1.45ms at 22k). 44100 underruns -> dropouts.
+#define SAMPLE_RATE     22050   // NO_PSRAM: synth (2x303+808+mixer) must fit each DMA buffer (~2.9ms at 22k).
 #else
-#define SAMPLE_RATE     22050   // 22050Hz 可在单核下稳定运行，避免 DMA 下溢/破音
+#define SAMPLE_RATE     22050   // 音频仅在 Core0 上处理（Core1 跑 UI/sequencer），22.05kHz 下每个 DMA 缓冲约 2.9ms，避免下溢/破音
 #endif
 #endif
 
@@ -81,8 +81,8 @@ const float DIV_TABLE_SIZE =  1.0f / (float)TABLE_SIZE;
 // curve will be pre-calculated within -X..X range, outside this interval the function is assumed to be flat
 #define SHAPER_LOOKUP_MAX 5.0f        // maximum X argument value for tanh(X) lookup table, tanh(X)~=1 if X>4 
 const float SHAPER_LOOKUP_COEF = (float)TABLE_SIZE / SHAPER_LOOKUP_MAX;
-#define DMA_BUF_LEN     64          // 32 was default; 64 halves per-buffer pressure at 44.1k (1.45ms/frame), keeps audio intact on core0/Core1 jitter
-#define DMA_NUM_BUF     3           // 3-block I2S ring: ~4.3ms of buffered audio -> tolerates scheduler spikes without DMA underruns (crackle/glitch)
+#define DMA_BUF_LEN     64          // 32 was default; 64 lowers per-buffer pressure at 22.05k (~2.9ms/frame), keeps audio intact against scheduler jitter
+#define DMA_NUM_BUF     3           // 3-block I2S ring: ~8.7ms of buffered audio -> tolerates scheduler spikes without DMA underruns (crackle/glitch)
 
 const uint32_t DMA_BUF_TIME = (uint32_t)(1000000.0f / (float)SAMPLE_RATE * (float)DMA_BUF_LEN); // microseconds per buffer, used for debugging output of time-slots
 

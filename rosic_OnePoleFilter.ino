@@ -6,7 +6,7 @@
 OnePoleFilter::OnePoleFilter()
 {
   shelvingGain = 1.0f;
-  setSampleRate((float)SAMPLE_RATE);  // sampleRate = 44100 Hz by default
+  setSampleRate((float)SAMPLE_RATE);  // use the sample rate compiled in config.h (SAMPLE_RATE), not a fixed 44.1k
   setMode      (0);        // bypass by default
   setCutoff    (100.0f);  // cutoff = 100 Hz by default
   reset();                 // reset memorized samples to zero

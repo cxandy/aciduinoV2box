@@ -92,9 +92,9 @@ static void IRAM_ATTR mixer();
 static void i2s_output();
 
 /*
- * Core0 audio task (generation side).
- * Got notification from Core1 task -> fill synth1 + drums buffers,
- * then notify Core1 task to mix/output and generate synth2.
+ * Core0 audio task #1 (generation side, pinned to Core0).
+ * Got notification from the sibling Core0 task #2 -> fill synth1 + drums
+ * buffers, then notify task #2 to mix/output and generate synth2.
  */
 static void IRAM_ATTR audio_task1(void *userData) {
   while (true) {
@@ -105,7 +105,7 @@ static void IRAM_ATTR audio_task1(void *userData) {
       current_gen_buf = current_out_buf;      // swap buffers
       current_out_buf = 1 - current_gen_buf;
 
-      xTaskNotifyGive(SynthTask2);            // ask Core1 task to mix/output
+      xTaskNotifyGive(SynthTask2);            // ask the sibling Core0 task (#2) to mix/output
 
       s1t = micros();
       synth1_generate();
@@ -121,9 +121,9 @@ static void IRAM_ATTR audio_task1(void *userData) {
 }
 
 /*
- * Core1 audio task (mix/output + synth2).
- * Got notification from Core0 task -> mix + i2s output, generate synth2,
- * then notify Core0 task to continue the cycle.
+ * Core0 audio task #2 (mix/output + synth2, pinned to Core0).
+ * Got notification from the sibling Core0 task #1 -> mix + i2s output,
+ * generate synth2, then notify task #1 to continue the cycle.
  */
 static void IRAM_ATTR audio_task2(void *userData) {
   while (true) {
