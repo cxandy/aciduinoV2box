@@ -316,13 +316,7 @@ void Page::component(PageComponent & comp, uint8_t line, uint8_t grid, bool defa
 	// calling component view drawer
 	comp.view();
 	// in BROWSE mode F1/F2 are hidden (pure navigation, no page actions)
-	if (_browse_lock) {
-		comp.f1 = nullptr;
-		comp.f2 = nullptr;
-		_page_data[_page].f1 = nullptr;
-		_page_data[_page].f2 = nullptr;
-	}
-	if (_function_display_callback != nullptr && comp.selected) {
+	if (_function_display_callback != nullptr && comp.selected && !_browse_lock) {
 		if (comp.f1 != nullptr && comp.f2 != nullptr) {
 			// callback to function butons view
 			_function_display_callback(comp.f1, comp.f2, comp.f1_state, comp.f2_state);
