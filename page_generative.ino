@@ -16,9 +16,9 @@ void generativeFunction2()
     AcidSequencer.acidRandomize(_selected_track, _generative_808[_selected_track-TRACK_NUMBER_303].generative_fill, _generative_808[_selected_track-TRACK_NUMBER_303].accent_probability, _generative_808[_selected_track-TRACK_NUMBER_303].roll_probability);
   }
 
-  // hear the result right away: start the transport if it was silent.
-  // playPause() toggles _jukebox_mute, so only call it while muted.
-  if (_jukebox_mute) playPause();
+  // hear the result right away: start the sequencer if it was idle.
+  // playStop() from idle starts the sequencer (see 5_sequencer.ino).
+  if (!_playing && !_jukebox_armed) playStop();
 
   // SHIFT+F2: same generation, then jump to the seqr grid to refine steps.
   // plain F2 stays on this page so you can keep tweaking params and re-rolling.

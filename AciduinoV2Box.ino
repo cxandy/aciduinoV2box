@@ -58,8 +58,13 @@
 
 // globals
 bool _playing = false;
-bool _jukebox_mute = false;   // short-press F2: full silence (both engines)
+bool _jukebox_mute = false;   // hard-mute (reserved): when true no engine sounds
 uint8_t _selected_track = 0;
+// JUKEBOX only auto-plays at boot (JUKEBOX_PLAY_ON_START). Once the user
+// touches transport (encoder push / SHIFT+encoder push), manual mode takes
+// over and JUKEBOX stops re-arming by itself; it is re-armed only via the
+// dedicated SHIFT+encoder-short-press combo (jukeboxToggle).
+bool _jukebox_armed = true;   // boot default: allow the auto-tune to play
 
 // Track switch via SHIFT + encoder rotation (see bmcEncoderPrevTrack/NextTrack).
 // _rec_wheeled/_rec_press_ms are legacy BM-C timestamps kept for bmc hookers.

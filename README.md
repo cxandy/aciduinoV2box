@@ -21,6 +21,10 @@ config.h enables `JUKEBOX` + `JUKEBOX_PLAY_ON_START`: after boot the Acid Banger
 auto-composes and plays an acid tune through the engine. Entry points `acidJukeboxInit()` and
 `acidJukeboxRun()` (in AcidBanger.ino) are called from the AciduinoV2 setup()/loop().
 
+JUKEBOX only auto-plays at boot. Once the user touches transport (encoder push =
+sequencer play/stop, or SHIFT+encoder push = JUKEBOX on/off), manual mode takes over
+and JUKEBOX is only re-armed via that SHIFT+encoder push combo.
+
 ## Build &amp; Flash (Arduino CLI)
 ```
 D:\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=default_8MB,LoopCore=1,EventsCore=1,USBMode=default,DebugLevel=info" "D:\coder\MIDI\ACID-20260810\AciduinoV2Box"

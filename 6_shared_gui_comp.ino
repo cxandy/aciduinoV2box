@@ -118,11 +118,11 @@ struct TopBar : PageComponent {
       // NOTE: removed drawBox(88,0,8,8) which was a FILLED white box that
       // covered the play glyph / clock-source text at col 19.
       uCtrl.oled->print(String(uClock.getTempo(), 1), 1, 21);
-      // playing indicator: visible while any engine is audible.
-      // _jukebox_mute==true means full silence (paused F2), so no play glyph.
-      // NOTE: bitmap print() uses col*8 px (col19 would be x=144 > screen),
-      // so draw the 8x8 glyph directly at pixel 90,0 (same spot as "i"/"e" @col19).
-      if (!_jukebox_mute) {
+      // playing indicator: visible while any engine is audible
+      // (sequencer playing or JUKEBOX armed). NOTE: bitmap print() uses col*8
+      // px (col19 would be x=144 > screen), so draw the 8x8 glyph directly at
+      // pixel 90,0 (same spot as "i"/"e" @col19).
+      if (_playing || _jukebox_armed) {
         uCtrl.oled->display->drawXBMP(90, 0, 8, 8, PLAYING);
       } else {
         uCtrl.oled->print(uClock.getMode() == uClock.INTERNAL_CLOCK ? "i" : "e", 1, 19);  

@@ -1325,22 +1325,38 @@ void acidJukeboxInit() {
   set_bpm(uClock.getTempo());
   do_midi_start();
 }
+
+// non-static wrappers so the Aciduino transport code (5_sequencer.ino) can
+// start/stop the JUKEBOX engine on demand without touching its static flags.
+void midiJukeboxStart() {
+  if (!midi_playing) {
+    do_midi_start();
+  }
+}
+
+void midiJukeboxStop() {
+  if (midi_playing) {
+    do_midi_stop();
+  }
+}
+
 void acidJukeboxRun() {
-  // JUKEBOX step driving now happens on the uClock onStep callback
-  // (acidJukeboxStep), so it shares the exact same hardware clock as the
-  // Aciduino sequencer. Here we only manage the start/stop coordination:
-  //  - while the sequencer is playing, keep JUKEBOX out (midi_playing = 0)
-  //  - once the sequencer stops, re-arm JUKEBOX so onStep ticks it again
-  if (_playing) {
+  // JUKEBOX step driving happens on the uClock onStep callback
+  // (acidJukeboxStep). Here we only keep the engine's internal play flag in
+  // sync with the new transport model:
+  //   - _jukebox_armed == true  -> JUKEBOX owns the audio path
+  //   - _jukebox_armed == false -> JUKEBOX stays silent (sequencer or idle)
+  // JUKEBOX only auto-plays at boot; after the user touches transport it never
+  // re-arms by itself - it is re-armed via the SHIFT+encoder combo only.
+  if (_jukebox_armed) {
+    if (!midi_playing) {
+      midi_playing = 1;
+      last_midi_tick = millis();
+    }
+  } else {
     if (midi_playing) {
       do_midi_stop();
-      midi_playing = 0;
     }
-    return;
-  }
-  if (!midi_playing) {
-    midi_playing = 1;
-    last_midi_tick = millis();
   }
 }
 

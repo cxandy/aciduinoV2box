@@ -92,38 +92,61 @@ void sequencerOutHandler(uint8_t msg_type, uint8_t note, uint8_t velocity, uint8
 }
 
 
+// playStop() = encoder short press. Implements the transport state machine:
+//   [idle]      --enc--> [sequencer playing]
+//   [seqr play] --enc--> [idle]
+//   [juke play] --enc--> [idle]
+// "idle" = fully silent. Stopping always goes to full silence (JUKEBOX is
+// never re-armed by the sequencer transport). Send MIDI start/stop out.
 void playStop()
 {
-  // toggle engine: the master clock (uClock) runs continuously and
-  // onStepCallback routes to Aciduino sequencer (_playing=true) or JUKEBOX
-  // (_playing=false). Send MIDI start/stop out for external sync.
-  _playing = !_playing;
   if (_playing) {
-    sendMidiStart();
-  } else {
+    // sequencer playing -> stop to silence
+    _playing = false;
     sendMidiStop();
-    // clear all tracks stack note(all floating notes off!)
     AcidSequencer.clearStackNote();
+  } else if (_jukebox_armed) {
+    // JUKEBOX playing -> stop to silence
+    _jukebox_armed = false;
+    midiJukeboxStop();
+    sendMidiStop();
+    AcidSequencer.clearStackNote();
+  } else {
+    // idle -> start the sequencer (JUKEBOX stays disarmed)
+    _playing = true;
+    midiJukeboxStop();
+    sendMidiStart();
   }
 }
 
-// TRUE play/pause: toggle full silence (_jukebox_mute) so the audio chain
-// actually goes quiet. playStop() only swaps between the Aciduino sequencer
-// and the JUKEBOX auto-tune, which never sounds paused.
-void playPause()
+// SHIFT + encoder short press: toggle the JUKEBOX auto-composer.
+// Implements:
+//   [idle]      --S+enc--> [juke playing]
+//   [juke play] --S+enc--> [idle]
+//   [seqr play] --S+enc--> [juke playing]
+// JUKEBOX never fights the sequencer: arming it always disarms the sequencer.
+void jukeboxToggle()
 {
-  _jukebox_mute = !_jukebox_mute;
-  if (_jukebox_mute) {
+  if (_jukebox_armed && !_playing) {
+    // JUKEBOX playing -> stop to silence
+    _jukebox_armed = false;
+    midiJukeboxStop();
     sendMidiStop();
     AcidSequencer.clearStackNote();
   } else {
+    // idle or sequencer playing -> switch to JUKEBOX
+    _playing = false;
+    _jukebox_armed = true;
+    AcidSequencer.clearStackNote();
+    midiJukeboxStart();
     sendMidiStart();
   }
 }
 
 //
 // Transport (play/stop) + REC live on the encoder push (see handleEncoderPress).
-// playStop() is the shared toggle; JUKEBOX import lives in acidJukeboxImportToPattern().
+// playStop()/jukeboxToggle() are the two transport commands; JUKEBOX import
+// lives in acidJukeboxImportToPattern().
 //
 
 void recToggle()
@@ -192,9 +215,9 @@ void handlePotSchemePress()
 }
 
 // polled from loop(): encoder push (GENERIC_BUTTON_1).
-// Short press = play/stop (highest-frequency action) on every page; in EDIT
-// mode on the seqr page it toggles REC instead (the editor's primary action).
-// Long press = toggle BROWSE/EDIT.
+// Short press = play/stop (sequencer); SHIFT held + short press = JUKEBOX
+// on/off; in EDIT mode on the seqr page plain short press toggles REC instead
+// (the editor's primary action). Long press = toggle BROWSE/EDIT.
 unsigned long _enc_press_ms = 0;
 bool _enc_waiting_release = false;
 bool _enc_long_fired = false;
@@ -223,10 +246,15 @@ void handleEncoderPress()
   // falling edge: short press
   if (!pressed && _enc_waiting_release) {
     if (!_enc_long_fired) {
-      // EDIT mode on seqr page: short press = REC toggle; elsewhere = play/stop
-      if (!uCtrl.page->isBrowseLock() && strcmp(uCtrl.page->getPageName(), "seqr") == 0) {
+      bool shift = uCtrl.din->getDataRaw(uCtrl.page->_nav_ctrl_port.shift) == 1;
+      if (shift) {
+        // SHIFT + encoder short press = JUKEBOX on/off
+        jukeboxToggle();
+      } else if (!uCtrl.page->isBrowseLock() && strcmp(uCtrl.page->getPageName(), "seqr") == 0) {
+        // EDIT mode on seqr page: short press = REC toggle
         recToggle();
       } else {
+        // plain short press = sequencer play/stop
         playStop();
       }
     }

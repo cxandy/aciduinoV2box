@@ -62,10 +62,11 @@ void onStepCallback(uint32_t step)
 {
   // full silence after a short-press F2: neither engine gets driven
   if (_jukebox_mute) return;
-  // JUKEBOX keeps playing on the exact same hardware clock while the
-  // Aciduino sequencer is idle: same source = sample-accurate tempo match.
+  // JUKEBOX owns the audio path when armed and the sequencer is not playing
+  // (_jukebox_armed == true). Sequencer playing (_playing == true) always
+  // overrides it. Both share the same hardware clock = sample-accurate tempo.
 #ifdef JUKEBOX
-  if (!_playing) {
+  if (_jukebox_armed && !_playing) {
     acidJukeboxStep();
     return;
   }

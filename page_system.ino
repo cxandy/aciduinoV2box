@@ -1,15 +1,14 @@
 uint8_t _select_page_menu = 1;
 bool _powersave = false;
 
-// syst page: BM-C short press (encoder push = GENERIC_BUTTON_1 = decrementer)
-// is the global play/pause on every slot, exactly like the tempo component.
+// syst page: encoder push short press (GENERIC_BUTTON_1) on the tempo slot is
+// the global sequencer play/stop, exactly like every other page (playStop).
 // It must never nudge a value - the encoder (secondary inc/dec) edits values.
-// (INCREMENT has no physical button here: GENERIC_BUTTON_2 = IO38 is unwired,
-//  but is guarded too for completeness.) Returns true when consumed as transport.
+// Returns true when consumed as transport.
 bool systTransport(int16_t data)
 {
   if (data == DECREMENT || data == INCREMENT) {
-    playPause();
+    playStop();
     return true;
   }
   return false;
@@ -37,14 +36,14 @@ struct TempoTransport : PageComponent {
     void view() {
       genericOptionView("tempo", String(uClock.getTempo(), 1), line, col, selected);
 
-      setF1("ply", _jukebox_mute ? false : true);
-      setF2("ply", _jukebox_mute ? false : true);
+      setF1("ply", _playing ? 1 : 0);
+      setF2("ply", _playing ? 1 : 0);
     }
 
     void change(int16_t data) {
-      // BM-C short press (decrementer) on the tempo slot = play/pause toggle
+      // encoder push short press on the tempo slot = sequencer play/stop
       if (data == DECREMENT || data == INCREMENT) {
-        playPause();
+        playStop();
       // encoder rotation (secondary inc/dec) or pot nav = direct tempo set
       } else {
         data = parseData(data, 30, 180, (uint16_t)uClock.getTempo());
@@ -56,9 +55,9 @@ struct TempoTransport : PageComponent {
       // SHIFT+F1: fine-tune tempo down
       if (uCtrl.page->isShiftPressed()) {
         uClock.setTempo(uClock.getTempo()-0.1);
-      // play/pause (REC was useless outside the seqr page)
+      // sequencer play/stop
       } else {
-        playPause();
+        playStop();
       }
     }
 
@@ -66,9 +65,9 @@ struct TempoTransport : PageComponent {
       // SHIFT+F2: fine-tune tempo up
       if (uCtrl.page->isShiftPressed()) {
         uClock.setTempo(uClock.getTempo()+0.1);
-      // play/pause
+      // sequencer play/stop
       } else {
-        playPause();
+        playStop();
       }
     }
 
