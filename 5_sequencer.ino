@@ -131,6 +131,12 @@ void recToggle()
   AcidSequencer.setRecStatus(!AcidSequencer.getRecStatus());
 }
 
+// SHIFT solo press variables (must be declared before handleRecPress which reads _scheme_other_pressed)
+unsigned long _scheme_press_ms = 0;
+bool _scheme_waiting_release = false;
+bool _scheme_other_pressed = false;
+const unsigned long SCHEME_LONG_MS = 500;
+
 // polled from loop(): SHIFT held + another button = transport/REC/track-switch.
 // Solo SHIFT press (no other button) is handled by handlePotSchemePress instead.
 // BROWSE mode: SHIFT+button short tap = play/stop on every page.
@@ -173,17 +179,6 @@ void handleRecPress()
     _rec_waiting_release = false;
   }
 }
-
-// pot scheme (A/B/C) switch on a clean SHIFT short press; global BROWSE/EDIT
-// toggle on a clean SHIFT long press. SHIFT is a modifier on every page, but a
-// *solo* press does nothing anywhere - so we stole it: if SHIFT is pressed and
-// released WITHOUT any other nav/function button having been held during the
-// press, short press cycles the pot scheme, long press toggles BROWSE/EDIT.
-// Tracks reflection of _shift alone (uCtrl eats it) so no side effects remain.
-unsigned long _scheme_press_ms = 0;
-bool _scheme_waiting_release = false;
-bool _scheme_other_pressed = false;
-const unsigned long SCHEME_LONG_MS = 500;
 
 // toggle the global UI mode: BROWSE (default, d-pad = page/sub-page nav, no
 // value edits, pots keep sending CC) <-> EDIT (per-page editing, see
@@ -230,16 +225,39 @@ void handlePotSchemePress()
   }
 
   // falling edge: only a clean solo press is a semantics trigger.
-  // short = cycle pot scheme, long = toggle BROWSE/EDIT.
+  // SHIFT short solo = cycle pot scheme (BROWSE/EDIT moved to encoder push).
   if (!pressed && _scheme_waiting_release) {
     if (!_scheme_other_pressed) {
-      if ((millis() - _scheme_press_ms) < SCHEME_LONG_MS) {
-        cyclePotScheme();
-      } else {
-        toggleBrowseEdit();
-      }
+      cyclePotScheme();
     }
     _scheme_waiting_release = false;
+  }
+}
+
+// polled from loop(): encoder push (GENERIC_BUTTON_1) short press =
+// toggles BROWSE/EDIT. Long press is ignored (no physical function bound).
+unsigned long _enc_press_ms = 0;
+bool _enc_waiting_release = false;
+const unsigned long ENC_LONG_MS = 500;
+
+void handleEncoderPress()
+{
+  int8_t enc_port = GENERIC_BUTTON_1;
+  if (enc_port < 0) { _enc_waiting_release = false; return; }
+  bool pressed = uCtrl.din->getDataRaw(enc_port) == 1;
+
+  // rising edge: timestamp the press
+  if (pressed && !_enc_waiting_release) {
+    _enc_press_ms = millis();
+    _enc_waiting_release = true;
+  }
+
+  // falling edge: short press = toggle BROWSE/EDIT
+  if (!pressed && _enc_waiting_release) {
+    if ((millis() - _enc_press_ms) < ENC_LONG_MS) {
+      toggleBrowseEdit();
+    }
+    _enc_waiting_release = false;
   }
 }
 

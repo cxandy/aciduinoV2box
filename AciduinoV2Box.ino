@@ -61,13 +61,12 @@ bool _playing = false;
 bool _jukebox_mute = false;   // short-press F2: full silence (both engines)
 uint8_t _selected_track = 0;
 
-// BM-C (encoder push, GENERIC_BUTTON_1/decrementer) long press.
-// On the seqr page it toggles REC; everywhere else it play/stops (see handleRecPress).
-// Short press always keeps the component's normal tap behaviour.
+// SHIFT + another button (held) press timing for transport/REC.
+// On seqr page long press toggles REC; elsewhere play/stop (see handleRecPress).
 unsigned long _rec_press_ms = 0;
 bool _rec_waiting_release = false;
 bool _rec_long_fired = false;
-bool _rec_wheeled = false;         // BM-C was held + encoder rotated this press (track switch)
+bool _rec_wheeled = false;         // SHIFT held + encoder rotated this press (track switch)
 const unsigned long REC_LONG_MS = 500;
 
 void setup() {
@@ -106,10 +105,12 @@ void setup() {
 void loop() {
   // let uCtrl do his job
   uCtrl.run();
-  // SHIFT solo: pot scheme / browse-edit toggle (must run before handleRecPress)
+  // SHIFT solo: pot scheme toggle (must run before handleRecPress)
   handlePotSchemePress();
   // SHIFT + button: transport/REC (reads _scheme_other_pressed from above)
   handleRecPress();
+  // encoder push short press: toggle BROWSE/EDIT
+  handleEncoderPress();
   // drive the Acid Banger sequencer (auto-playing acid tune)
 #ifdef JUKEBOX
   acidJukeboxRun();

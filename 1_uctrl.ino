@@ -3,10 +3,11 @@ typedef enum {
   ENCODER_DEC,
   ENCODER_INC,
 #endif
-  // the basic minimun ui buttons (7 total, NAV_GENERAL1/2 removed)
+  // the basic minimun ui buttons (8 total, NAV_GENERAL2 removed)
   SHIFT_BUTTON,
   PAGE_BUTTON_1,
   PAGE_BUTTON_2,
+  GENERIC_BUTTON_1,
   NEXT_BUTTON,
   UP_BUTTON,
   DOWN_BUTTON, 
@@ -148,7 +149,8 @@ void uCtrlSetup() {
   uCtrl.din->plug(NAV_FUNCTION1_PIN);
   // page button 2
   uCtrl.din->plug(NAV_FUNCTION2_PIN);
-  // decrementer button (GENERIC_BUTTON_1 removed: no physical button)
+  // encoder push (GENERIC_BUTTON_1) - short press toggles BROWSE/EDIT
+  uCtrl.din->plug(NAV_GENERAL1_PIN);
   // incrementer button (GENERIC_BUTTON_2 removed: no physical button)
   // next
   uCtrl.din->plug(NAV_RIGHT_PIN);

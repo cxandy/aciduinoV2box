@@ -71,10 +71,9 @@
 #define NAV_FUNCTION1_PIN         2   // NAV-1 -> PAGE_BUTTON_1
 #define NAV_FUNCTION2_PIN         1   // NAV-2 -> PAGE_BUTTON_2
 
-// Generic buttons removed for new hardware (no encoder push / IO38 wired to SD CMD).
-// Play/Stop, REC and track-switch are now triggered via SHIFT-based combos
-// (see 5_sequencer.ino handleRecPress / bmcEncoderPrevTrack).
-// IO18 (was encoder push) and IO38 (was GENERIC_BUTTON_2) are both freed.
+// Encoder push (IO18) = short press toggles BROWSE/EDIT (see 5_sequencer.ino).
+// NAV_GENERAL2 (IO38) removed: wired to SD CMD on the new board.
+#define NAV_GENERAL1_PIN          18  // encoder push
 
 // 4-way directional buttons
 #define NAV_RIGHT_PIN             39  // SW-R -> NEXT_BUTTON
