@@ -460,11 +460,11 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 	
 	if (port == _nav_ctrl_port.up) {
 		if (_browse_lock) {
-			// browse mode: previous page (wraps) - only on press edge
-			if (value == HIGH) setPage(_page-1);
+			// browse mode: previous page (wraps) - only on press edge, debounced
+			if (value == HIGH && _navSwitchOk()) setPage(_page-1);
 		} else if (_shift) {
-			// change page: previous - only on press edge
-			if (value == HIGH) setPage(_page-1);
+			// change page: previous - only on press edge, debounced
+			if (value == HIGH && _navSwitchOk()) setPage(_page-1);
 		} else {
 			_nav_ctrl_guard = 0;
 			selectComponent(UP);
@@ -474,11 +474,11 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 
 	if (port == _nav_ctrl_port.down) {
 		if (_browse_lock) {
-			// browse mode: next page (wraps) - only on press edge
-			if (value == HIGH) setPage(_page+1);
+			// browse mode: next page (wraps) - only on press edge, debounced
+			if (value == HIGH && _navSwitchOk()) setPage(_page+1);
 		} else if (_shift) {
-			// change page: next - only on press edge
-			if (value == HIGH) setPage(_page+1);
+			// change page: next - only on press edge, debounced
+			if (value == HIGH && _navSwitchOk()) setPage(_page+1);
 		} else {
 			_nav_ctrl_guard = 0;
 			selectComponent(DOWN);
@@ -488,11 +488,11 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 
 	if (port == _nav_ctrl_port.left) {
 		if (_browse_lock) {
-			// browse mode: previous sub-page (wraps) - only on press edge
-			if (value == HIGH) setSubPage(_page_data[_page].sub_page-1);
+			// browse mode: previous sub-page (wraps) - only on press edge, debounced
+			if (value == HIGH && _navSwitchOk()) setSubPage(_page_data[_page].sub_page-1);
 		} else if (_shift) {
-			// change subpage: previous - only on press edge
-			if (value == HIGH) setSubPage(_page_data[_page].sub_page-1);
+			// change subpage: previous - only on press edge, debounced
+			if (value == HIGH && _navSwitchOk()) setSubPage(_page_data[_page].sub_page-1);
 		} else {
 			_nav_ctrl_guard = 0;
 			selectComponent(LEFT);
@@ -502,11 +502,11 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 
 	if (port == _nav_ctrl_port.right) {
 		if (_browse_lock) {
-			// browse mode: next sub-page (wraps) - only on press edge
-			if (value == HIGH) setSubPage(_page_data[_page].sub_page+1);
+			// browse mode: next sub-page (wraps) - only on press edge, debounced
+			if (value == HIGH && _navSwitchOk()) setSubPage(_page_data[_page].sub_page+1);
 		} else if (_shift) {
-			// change subpage: next - only on press edge
-			if (value == HIGH) setSubPage(_page_data[_page].sub_page+1);
+			// change subpage: next - only on press edge, debounced
+			if (value == HIGH && _navSwitchOk()) setSubPage(_page_data[_page].sub_page+1);
 		} else {
 			_nav_ctrl_guard = 0;
 			selectComponent(RIGHT);
@@ -717,6 +717,16 @@ uint8_t Page::getPageSize()
 uint8_t Page::getSubPageSize()
 {
     return _page_data[_page].sub_page_size;    
+}
+
+bool Page::_navSwitchOk()
+{
+	unsigned long now = millis();
+	if ((now - _nav_switch_ms) < _nav_debounce_ms) {
+		return false;
+	}
+	_nav_switch_ms = now;
+	return true;
 }
 
 void Page::setPage(int8_t page)

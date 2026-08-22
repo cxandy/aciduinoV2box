@@ -350,6 +350,14 @@ class Page
         bool _bmc_held = false;
         unsigned long _bmc_press_ms = 0;
         unsigned long _bmc_gate_ms = 180;
+        // debounce guard for page/sub-page switching via d-pad: mechanical
+        // buttons bounce, one physical press emits several HIGH events. Without
+        // this, setPage/setSubPage fire multiple times and a 2-sub-page page
+        // flips 0->1->0 (flicker, never settles). Ignore repeats within window.
+        unsigned long _nav_switch_ms = 0;
+        const unsigned long _nav_debounce_ms = 250;
+        // returns true when a nav switch is allowed (past the debounce window)
+        bool _navSwitchOk();
 #endif
 };
 
