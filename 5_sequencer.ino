@@ -122,7 +122,7 @@ void playPause()
 }
 
 //
-// Transport + REC are resolved on BM-C long press (see handleRecPress).
+// Transport (play/stop) + REC live on the encoder push (see handleEncoderPress).
 // playStop() is the shared toggle; JUKEBOX import lives in acidJukeboxImportToPattern().
 //
 
@@ -131,54 +131,11 @@ void recToggle()
   AcidSequencer.setRecStatus(!AcidSequencer.getRecStatus());
 }
 
-// SHIFT solo press variables (must be declared before handleRecPress which reads _scheme_other_pressed)
+// SHIFT solo press variables (cycle pot scheme on a clean solo SHIFT tap)
 unsigned long _scheme_press_ms = 0;
 bool _scheme_waiting_release = false;
 bool _scheme_other_pressed = false;
 const unsigned long SCHEME_LONG_MS = 500;
-
-// polled from loop(): SHIFT held + another button = transport/REC/track-switch.
-// Solo SHIFT press (no other button) is handled by handlePotSchemePress instead.
-// BROWSE mode: SHIFT+button short tap = play/stop on every page.
-// EDIT mode: SHIFT held long + another button = REC on seqr, play/stop elsewhere.
-void handleRecPress()
-{
-  int8_t rec_port = uCtrl.page->_nav_ctrl_port.shift;
-  if (rec_port < 0) { _rec_waiting_release = false; return; }
-  bool shift_pressed = uCtrl.din->getDataRaw(rec_port) == 1;
-
-  // rising edge: only proceed if another nav button is simultaneously held
-  if (shift_pressed && !_rec_waiting_release) {
-    if (!_scheme_other_pressed) return; // solo SHIFT → handled by handlePotSchemePress
-    _rec_press_ms = millis();
-    _rec_waiting_release = true;
-    _rec_long_fired = false;
-    _rec_wheeled = false;
-  }
-
-  // holding: check long press (EDIT-mode behaviour)
-  if (shift_pressed && _rec_waiting_release && !_rec_long_fired &&
-      (millis() - _rec_press_ms) >= REC_LONG_MS) {
-    _rec_long_fired = true;
-    // SEQr page: BM-C long press = REC toggle
-    if (!uCtrl.page->isBrowseLock() && strcmp(uCtrl.page->getPageName(), "seqr") == 0) {
-      recToggle();
-    // syst page: the tempo slot's short press already toggles play (change()),
-    // so a long press here must NOT fire playStop again (double toggle).
-    // gene/ptrn/midi pages: BM-C long press = play/stop (sequencer/jukebox).
-    } else if (strcmp(uCtrl.page->getPageName(), "syst") != 0) {
-      playStop();
-    }
-  }
-
-  // falling edge: short tap = play/stop (all pages except syst)
-  if (!shift_pressed && _rec_waiting_release) {
-    if (!_rec_long_fired && !_rec_wheeled && uCtrl.page->isBrowseLock()) {
-      playStop();
-    }
-    _rec_waiting_release = false;
-  }
-}
 
 // toggle the global UI mode: BROWSE (default, d-pad = page/sub-page nav, no
 // value edits, pots keep sending CC) <-> EDIT (per-page editing, see
@@ -234,10 +191,13 @@ void handlePotSchemePress()
   }
 }
 
-// polled from loop(): encoder push (GENERIC_BUTTON_1) short press =
-// toggles BROWSE/EDIT. Long press is ignored (no physical function bound).
+// polled from loop(): encoder push (GENERIC_BUTTON_1).
+// Short press = play/stop (highest-frequency action) on every page; in EDIT
+// mode on the seqr page it toggles REC instead (the editor's primary action).
+// Long press = toggle BROWSE/EDIT.
 unsigned long _enc_press_ms = 0;
 bool _enc_waiting_release = false;
+bool _enc_long_fired = false;
 const unsigned long ENC_LONG_MS = 500;
 
 void handleEncoderPress()
@@ -250,12 +210,25 @@ void handleEncoderPress()
   if (pressed && !_enc_waiting_release) {
     _enc_press_ms = millis();
     _enc_waiting_release = true;
+    _enc_long_fired = false;
   }
 
-  // falling edge: short press = toggle BROWSE/EDIT
+  // holding: long press = toggle BROWSE/EDIT
+  if (pressed && _enc_waiting_release && !_enc_long_fired &&
+      (millis() - _enc_press_ms) >= ENC_LONG_MS) {
+    _enc_long_fired = true;
+    toggleBrowseEdit();
+  }
+
+  // falling edge: short press
   if (!pressed && _enc_waiting_release) {
-    if ((millis() - _enc_press_ms) < ENC_LONG_MS) {
-      toggleBrowseEdit();
+    if (!_enc_long_fired) {
+      // EDIT mode on seqr page: short press = REC toggle; elsewhere = play/stop
+      if (!uCtrl.page->isBrowseLock() && strcmp(uCtrl.page->getPageName(), "seqr") == 0) {
+        recToggle();
+      } else {
+        playStop();
+      }
     }
     _enc_waiting_release = false;
   }

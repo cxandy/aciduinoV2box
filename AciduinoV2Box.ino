@@ -61,13 +61,10 @@ bool _playing = false;
 bool _jukebox_mute = false;   // short-press F2: full silence (both engines)
 uint8_t _selected_track = 0;
 
-// SHIFT + another button (held) press timing for transport/REC.
-// On seqr page long press toggles REC; elsewhere play/stop (see handleRecPress).
+// Track switch via SHIFT + encoder rotation (see bmcEncoderPrevTrack/NextTrack).
+// _rec_wheeled/_rec_press_ms are legacy BM-C timestamps kept for bmc hookers.
 unsigned long _rec_press_ms = 0;
-bool _rec_waiting_release = false;
-bool _rec_long_fired = false;
-bool _rec_wheeled = false;         // SHIFT held + encoder rotated this press (track switch)
-const unsigned long REC_LONG_MS = 500;
+bool _rec_wheeled = false;
 
 void setup() {
   // bring up the debug/USB-MIDI serial bridge first so early boot prints appear
@@ -105,11 +102,9 @@ void setup() {
 void loop() {
   // let uCtrl do his job
   uCtrl.run();
-  // SHIFT solo: pot scheme toggle (must run before handleRecPress)
+  // SHIFT solo: cycle pot scheme
   handlePotSchemePress();
-  // SHIFT + button: transport/REC (reads _scheme_other_pressed from above)
-  handleRecPress();
-  // encoder push short press: toggle BROWSE/EDIT
+  // encoder push: short = play/stop or REC (seqr EDIT), long = BROWSE/EDIT
   handleEncoderPress();
   // drive the Acid Banger sequencer (auto-playing acid tune)
 #ifdef JUKEBOX
