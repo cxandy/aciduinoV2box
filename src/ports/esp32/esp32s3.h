@@ -71,14 +71,10 @@
 #define NAV_FUNCTION1_PIN         2   // NAV-1 -> PAGE_BUTTON_1
 #define NAV_FUNCTION2_PIN         1   // NAV-2 -> PAGE_BUTTON_2
 
-// Generic buttons. BM-C (encoder push) is GENERIC_BUTTON_1 (decrementer):
-// short tap keeps the page's normal behaviour (play/pause, mute cell...),
-// long press = REC (seqr) / play-stop (other pages), and holding it while
-// rotating the encoder switches track (seqr/gene/midi only).
-// GENERIC_BUTTON_2 has no physical button on this hardware - assigned to an
-// unused pin (IO38). Wire a button there if you want another generic key.
-#define NAV_GENERAL1_PIN          18  // BM-C (encoder push)
-#define NAV_GENERAL2_PIN          38  // unused - wire a button for another generic key
+// Generic buttons removed for new hardware (no encoder push / IO38 wired to SD CMD).
+// Play/Stop, REC and track-switch are now triggered via SHIFT-based combos
+// (see 5_sequencer.ino handleRecPress / bmcEncoderPrevTrack).
+// IO18 (was encoder push) and IO38 (was GENERIC_BUTTON_2) are both freed.
 
 // 4-way directional buttons
 #define NAV_RIGHT_PIN             39  // SW-R -> NEXT_BUTTON

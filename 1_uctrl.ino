@@ -3,12 +3,10 @@ typedef enum {
   ENCODER_DEC,
   ENCODER_INC,
 #endif
-  // the basic minimun ui buttons (9 total)
+  // the basic minimun ui buttons (7 total, NAV_GENERAL1/2 removed)
   SHIFT_BUTTON,
   PAGE_BUTTON_1,
   PAGE_BUTTON_2,
-  GENERIC_BUTTON_1,
-  GENERIC_BUTTON_2,
   NEXT_BUTTON,
   UP_BUTTON,
   DOWN_BUTTON, 
@@ -150,10 +148,8 @@ void uCtrlSetup() {
   uCtrl.din->plug(NAV_FUNCTION1_PIN);
   // page button 2
   uCtrl.din->plug(NAV_FUNCTION2_PIN);
-  // decrementer button
-  uCtrl.din->plug(NAV_GENERAL1_PIN);
-  // incrementer button
-  uCtrl.din->plug(NAV_GENERAL2_PIN);
+  // decrementer button (GENERIC_BUTTON_1 removed: no physical button)
+  // incrementer button (GENERIC_BUTTON_2 removed: no physical button)
   // next
   uCtrl.din->plug(NAV_RIGHT_PIN);
   // up
@@ -374,9 +370,9 @@ void uCtrlSetup() {
   midi_page_init();
   // component UI interface setup
 #if defined(USE_CHANGER_ENCODER)
-  uCtrl.page->setNavComponentCtrl(SHIFT_BUTTON, UP_BUTTON, DOWN_BUTTON, PREVIOUS_BUTTON, NEXT_BUTTON, PAGE_BUTTON_1, PAGE_BUTTON_2, GENERIC_BUTTON_1, GENERIC_BUTTON_2, ENCODER_DEC, ENCODER_INC);
+  uCtrl.page->setNavComponentCtrl(SHIFT_BUTTON, UP_BUTTON, DOWN_BUTTON, PREVIOUS_BUTTON, NEXT_BUTTON, PAGE_BUTTON_1, PAGE_BUTTON_2, -1, -1, ENCODER_DEC, ENCODER_INC);
 #else
-  uCtrl.page->setNavComponentCtrl(SHIFT_BUTTON, UP_BUTTON, DOWN_BUTTON, PREVIOUS_BUTTON, NEXT_BUTTON, PAGE_BUTTON_1, PAGE_BUTTON_2, GENERIC_BUTTON_1, GENERIC_BUTTON_2);
+  uCtrl.page->setNavComponentCtrl(SHIFT_BUTTON, UP_BUTTON, DOWN_BUTTON, PREVIOUS_BUTTON, NEXT_BUTTON, PAGE_BUTTON_1, PAGE_BUTTON_2, -1, -1);
 #endif
 #if defined(USE_CHANGER_POT)
   uCtrl.page->setNavPot(0); // id=0, first registred ain pin via plug() call

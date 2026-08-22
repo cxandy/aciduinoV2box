@@ -106,10 +106,10 @@ void setup() {
 void loop() {
   // let uCtrl do his job
   uCtrl.run();
-  // BM-C long press: REC on seqr page, play/pause on other pages
-  handleRecPress();
-  // SHIFT solo short press cycles the pot scheme (A/B/C)
+  // SHIFT solo: pot scheme / browse-edit toggle (must run before handleRecPress)
   handlePotSchemePress();
+  // SHIFT + button: transport/REC (reads _scheme_other_pressed from above)
+  handleRecPress();
   // drive the Acid Banger sequencer (auto-playing acid tune)
 #ifdef JUKEBOX
   acidJukeboxRun();

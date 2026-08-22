@@ -4,7 +4,7 @@
 #define PROG_NAME       "ESP32 AcidBox"
 #define VERSION         "v.1.3.3"
 
-#define BOARD_HAS_UART_CHIP
+// #define BOARD_HAS_UART_CHIP  // new board uses native USB CDC (Plan B), no UART bridge
 
 #define JUKEBOX                 // real-time endless auto-compose acid tunes (Aciduino V2 UI still drives/overrides the engine)
 #define JUKEBOX_PLAY_ON_START   // start playing the auto-composed acid tune right after boot

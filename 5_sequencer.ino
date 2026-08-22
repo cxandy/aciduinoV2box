@@ -131,18 +131,19 @@ void recToggle()
   AcidSequencer.setRecStatus(!AcidSequencer.getRecStatus());
 }
 
-// polled from loop(): BM-C (encoder push = GENERIC_BUTTON_1).
-// BROWSE mode: BM-C short tap = play/stop on every page (transport).
-// EDIT mode: BM-C long press toggles REC on seqr, play/stop elsewhere; the
-// short tap keeps the component's normal decrementer edit.
+// polled from loop(): SHIFT held + another button = transport/REC/track-switch.
+// Solo SHIFT press (no other button) is handled by handlePotSchemePress instead.
+// BROWSE mode: SHIFT+button short tap = play/stop on every page.
+// EDIT mode: SHIFT held long + another button = REC on seqr, play/stop elsewhere.
 void handleRecPress()
 {
-  int8_t rec_port = uCtrl.page->_nav_ctrl_port.decrementer;
+  int8_t rec_port = uCtrl.page->_nav_ctrl_port.shift;
   if (rec_port < 0) { _rec_waiting_release = false; return; }
-  bool pressed = uCtrl.din->getDataRaw(rec_port) == 1;
+  bool shift_pressed = uCtrl.din->getDataRaw(rec_port) == 1;
 
-  // rising edge: timestamp the press
-  if (pressed && !_rec_waiting_release) {
+  // rising edge: only proceed if another nav button is simultaneously held
+  if (shift_pressed && !_rec_waiting_release) {
+    if (!_scheme_other_pressed) return; // solo SHIFT → handled by handlePotSchemePress
     _rec_press_ms = millis();
     _rec_waiting_release = true;
     _rec_long_fired = false;
@@ -150,7 +151,7 @@ void handleRecPress()
   }
 
   // holding: check long press (EDIT-mode behaviour)
-  if (pressed && _rec_waiting_release && !_rec_long_fired &&
+  if (shift_pressed && _rec_waiting_release && !_rec_long_fired &&
       (millis() - _rec_press_ms) >= REC_LONG_MS) {
     _rec_long_fired = true;
     // SEQr page: BM-C long press = REC toggle
@@ -164,8 +165,8 @@ void handleRecPress()
     }
   }
 
-  // falling edge: short tap in BROWSE mode = play/stop (all pages)
-  if (!pressed && _rec_waiting_release) {
+  // falling edge: short tap = play/stop (all pages except syst)
+  if (!shift_pressed && _rec_waiting_release) {
     if (!_rec_long_fired && !_rec_wheeled && uCtrl.page->isBrowseLock()) {
       playStop();
     }

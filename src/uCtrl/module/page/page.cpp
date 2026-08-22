@@ -417,6 +417,14 @@ bool Page::processComponentEvent(uint8_t port, uint16_t value)
 
 	if (port == _nav_ctrl_port.shift) {
 		_shift = value;
+		// On new hardware without encoder push: SHIFT held replaces BM-C held
+		// so that SHIFT+encoder rotation can trigger track switch / bmc hookers.
+		if (value == HIGH) {
+			_bmc_held = true;
+			_bmc_press_ms = millis();
+		} else {
+			_bmc_held = false;
+		}
 		return true;
 	}
 
